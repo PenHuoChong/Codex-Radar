@@ -575,6 +575,17 @@ function ConvertTo-TokenRaderResetTime {
     try { return [DateTimeOffset]::Parse($text).ToLocalTime() } catch { return $null }
 }
 
+function ConvertTo-TokenRaderLogTimestamp {
+    param($Value)
+
+    # PowerShell 7 can deserialize JSON timestamps as DateTime values. Casting
+    # them through text loses precision and can mix incompatible date formats.
+    if ($Value -is [DateTime] -or $Value -is [DateTimeOffset]) {
+        return ([DateTimeOffset]$Value).ToLocalTime()
+    }
+    return [DateTimeOffset]::Parse([string]$Value).ToLocalTime()
+}
+
 function Get-TokenRaderResetIdentity {
     param(
         [int]$WindowMinutes,
@@ -918,7 +929,7 @@ function Add-TokenRaderLineEvent {
     $totalUsage = if ($hasTotal) { ConvertTo-TokenRaderUsage $rawTotal } else { $null }
     $callUsage = if ($hasCall) { ConvertTo-TokenRaderUsage $rawCall } else { $null }
     $timestamp = [DateTimeOffset]::Now
-    try { $timestamp = [DateTimeOffset]::Parse([string]$record.timestamp).ToLocalTime() } catch { }
+    try { $timestamp = ConvertTo-TokenRaderLogTimestamp -Value $record.timestamp } catch { }
     $rateLimits = ConvertTo-TokenRaderRateLimits -RawRateLimits $(if ($null -ne $record.payload.PSObject.Properties['rate_limits']) { $record.payload.rate_limits } else { $null }) -ObservedAt $timestamp -SourceFile ([string]$State.SourceFile)
     $contextRaw = Get-TokenRaderPropertyValue -Object $info -Name 'model_context_window'
     $contextWindow = if ($null -ne $contextRaw) { ConvertTo-TokenRaderSafeInt64 $contextRaw } else { 0L }
@@ -1965,7 +1976,7 @@ function Get-TokenRaderUsageSnapshot {
         if (-not $isTokenRecord -or $null -eq $payload) { continue }
 
         $recordTimestamp = [DateTimeOffset]::Now
-        try { $recordTimestamp = [DateTimeOffset]::Parse([string](Get-TokenRaderPropertyValue -Object $record -Name 'timestamp')).ToLocalTime() } catch { }
+        try { $recordTimestamp = ConvertTo-TokenRaderLogTimestamp -Value (Get-TokenRaderPropertyValue -Object $record -Name 'timestamp') } catch { }
         $rawRateLimits = Get-TokenRaderPropertyValue -Object $payload -Name 'rate_limits'
         if ($null -eq $latestRateLimits -and $null -ne $rawRateLimits) {
             $candidateLimits = ConvertTo-TokenRaderRateLimits -RawRateLimits $rawRateLimits -ObservedAt $recordTimestamp -SourceFile $FilePath
@@ -2019,7 +2030,7 @@ function Get-TokenRaderUsageSnapshot {
     $serviceTier = Get-TokenRaderMetadataServiceTier -Containers @($info, $payload, $tokenRecord) -Fallback $serviceTier
 
     $timestamp = $null
-    try { $timestamp = [DateTimeOffset]::Parse([string]$tokenRecord.timestamp).ToLocalTime() } catch { $timestamp = [DateTimeOffset]::Now }
+    try { $timestamp = ConvertTo-TokenRaderLogTimestamp -Value $tokenRecord.timestamp } catch { $timestamp = [DateTimeOffset]::Now }
     $snapshotRateLimits = if ($null -ne $latestRateLimits) { $latestRateLimits } else { $latestRateLimitsFallback }
     $planType = if ($null -ne $snapshotRateLimits) { [string]$snapshotRateLimits.PlanType } else { '' }
     # Older or synthetic token_count records may omit the model context

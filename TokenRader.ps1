@@ -4293,7 +4293,7 @@ function Show-MeasurementPricingDialog {
     $panel.Margin = '16'
     $dialog.Content = $panel
     $note = New-Object Windows.Controls.TextBlock
-    $note.Text = '各模型默认确认为普通模式；可改为支持的 Fast（2.5×，GPT-5.4 为 2×）或 Ultrafast（8×，仅 GPT-6 Astra / GPT-6.1 Sol）。套餐折算参考单价已包含模式倍率，不再叠加 API 快速倍率；长上下文按下方逐模型规则估算。Ultrafast 不是推理强度 ultra。仅补足本次测量及校准的缺失模式，明确日志模式优先；不修改日志或周期历史，新测量恢复普通模式。'
+    $note.Text = '各模型默认确认为普通模式；可按模型选择支持的 Fast 或 Ultrafast。各选项显示该模型的套餐内含额度倍率，不再叠加 API 快速倍率；长上下文按下方逐模型规则估算。Ultrafast 不是推理强度 ultra。仅补足本次测量及校准的缺失模式，明确日志模式优先；不修改日志或周期历史，新测量恢复普通模式。'
     $note.TextWrapping = 'Wrap'
     $note.Margin = '0,0,0,14'
     [Windows.Controls.DockPanel]::SetDock($note, 'Top')
@@ -4333,11 +4333,16 @@ function Show-MeasurementPricingDialog {
         [void]$row.Children.Add($label)
         $combo = New-Object Windows.Controls.ComboBox
         $combo.Width = 240
-        foreach ($choice in @(@('', '未确认（普通价参考）'), @('default', '确认普通模式'), @('priority', '确认 Fast 模式'), @('ultrafast', '确认 Ultrafast 模式（8×）'))) {
-            if ($choice[0] -in @('priority', 'ultrafast') -and $null -eq (Resolve-TokenRaderServiceTierPrice -Price $price -ServiceTier ([string]$choice[0]))) { continue }
+        foreach ($choice in @(@('', '未确认（普通价参考）'), @('default', '确认普通模式'), @('priority', '确认 Fast 模式'), @('ultrafast', '确认 Ultrafast 模式'))) {
+            $choiceLabel = $choice[1]
+            if ($choice[0] -in @('priority', 'ultrafast')) {
+                $tierRule = Resolve-TokenRaderServiceTierPrice -Price $price -ServiceTier ([string]$choice[0])
+                if ($null -eq $tierRule) { continue }
+                $choiceLabel += '（{0}×）' -f $tierRule.referenceModeMultiplier
+            }
             $item = New-Object Windows.Controls.ComboBoxItem
             $item.Tag = $choice[0]
-            $item.Content = $choice[1]
+            $item.Content = $choiceLabel
             [void]$combo.Items.Add($item)
             if ($script:State.ManualServiceTiers.ContainsKey([string]$price.id) -and
                 [string]$script:State.ManualServiceTiers[[string]$price.id] -eq [string]$choice[0]) { $combo.SelectedItem = $item }

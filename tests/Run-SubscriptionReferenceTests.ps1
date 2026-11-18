@@ -208,7 +208,7 @@ $astraUltra = Get-TokenRaderCost -Usage $smallUsage -Model 'gpt-6-astra' -Pricin
 $solUltra = Get-TokenRaderCost -Usage $smallUsage -Model 'gpt-6.1-sol' -PricingDocument $subscription -Scope call -ServiceTier ultrafast
 $solStandard = Get-TokenRaderCost -Usage $smallUsage -Model 'gpt-6.1-sol' -PricingDocument $subscription -Scope call -ServiceTier default
 $unknownUltra = Get-TokenRaderCost -Usage $smallUsage -Model 'gpt-6-sol' -PricingDocument $subscription -Scope call -ServiceTier ultrafast
-$unknownModel = Get-TokenRaderCost -Usage $smallUsage -Model 'gpt-6.2-sol' -PricingDocument $subscription -Scope call -ServiceTier default
+$unknownModel = Get-TokenRaderCost -Usage $smallUsage -Model 'gpt-6.3-sol' -PricingDocument $subscription -Scope call -ServiceTier default
 Assert-SubscriptionReference ([bool]$astraFast.Known -and [bool]$astraUltra.Known -and [bool]$solUltra.Known) 'only explicit Astra/Sol 6.1 Ultrafast references resolve'
 Assert-SubscriptionNear ([double]$astraFast.TotalCost * (8.0 / 2.5)) ([double]$astraUltra.TotalCost) 'Astra Ultrafast is 8x Standard, not Fast times another 8x'
 Assert-SubscriptionNear ([double]$solStandard.TotalCost * 8.0) ([double]$solUltra.TotalCost) 'GPT-6.1 Sol Ultrafast is exactly 8x Standard'

@@ -12,15 +12,16 @@
     "caveats": ["GPT-5.5 historical API priority rates were not reverified; retained for compatibility only.", "GPT-5.6 Cyber long-context rule is confirmed by its model page, while the general pricing table shows dashes."]
   },
   "subscriptionPricing": {
-    "verifiedAt": "2026-10-27",
+    "verifiedAt": "2026-11-18",
     "source": "https://learn.chatgpt.com/docs/agent-configuration/speed",
     "pricingSource": "https://learn.chatgpt.com/docs/pricing",
     "basis": "standard_api_normalized_reference",
     "referenceBasis": "subscription_reference_v1",
     "referenceRatePolicy": "Explicit application USD reference units, not official subscription USD prices or a credit-to-USD conversion. User-confirmed API-style context multipliers apply only to explicitly configured models; GPT-6.1 Sol and GPT-5.6 Sol subscription no-surcharge exceptions remain flat. No cache-write premium. Historical entries do not establish present availability.",
-    "contextRuleVersion": "2026-10-27-terra-api-style-reference-with-sol-exceptions",
+    "contextRuleVersion": "2026-11-18-gpt62-api-style-reference-with-sol-exceptions",
     "contextSources": {
       "gpt-6.1-sol": "https://x.com/thsottiaux/status/2109430894604026039",
+      "gpt-6.1-sol-official": "https://learn.chatgpt.com/docs/pricing",
       "gpt-5.6-sol": "https://x.com/thsottiaux/status/2076543065045795309",
       "verification": "X origin returned 403; original permalinks and wording cross-checked through public indexes and mirrors. No-surcharge statements apply to subscription usage, not API billing."
     },
@@ -36,6 +37,8 @@
       "gpt-5": { "retiredOn": "2026-04-14", "scope": "chatgpt_sign_in", "source": "https://learn.chatgpt.com/docs/changelog" }
     },
     "referenceModels": {
+      "gpt-6.2-astra": { "input": 8.0, "cachedInput": 0.4, "output": 40.0, "verifiedAt": "2026-11-18", "basis": "application_reference_unit", "longContextPolicy": "user_confirmed_api_style_reference", "longContextThreshold": 272000, "longContextInputMultiplier": 2.0, "longContextOutputMultiplier": 1.5 },
+      "gpt-6.2-sol": { "input": 2.0, "cachedInput": 0.1, "output": 10.0, "verifiedAt": "2026-11-18", "basis": "application_reference_unit", "longContextPolicy": "user_confirmed_api_style_reference", "longContextThreshold": 272000, "longContextInputMultiplier": 2.0, "longContextOutputMultiplier": 1.5 },
       "gpt-6.1-terra": { "input": 1.0, "cachedInput": 0.05, "output": 5.0, "verifiedAt": "2026-10-27", "basis": "application_reference_unit", "longContextPolicy": "user_confirmed_api_style_reference", "longContextThreshold": 272000, "longContextInputMultiplier": 2.0, "longContextOutputMultiplier": 1.5 },
       "gpt-6-astra": { "input": 10.0, "cachedInput": 1.0, "output": 50.0, "verifiedAt": "2026-10-13", "basis": "application_reference_unit", "longContextPolicy": "user_confirmed_api_style_reference", "longContextThreshold": 272000, "longContextInputMultiplier": 2.0, "longContextOutputMultiplier": 1.5 },
       "gpt-6.1-sol": { "input": 2.0, "cachedInput": 0.1, "output": 10.0, "verifiedAt": "2026-10-13", "basis": "application_reference_unit", "longContextPolicy": "subscription_no_surcharge" },
@@ -56,6 +59,8 @@
       "gpt-5": { "input": 1.25, "cachedInput": 0.125, "output": 10.0, "basis": "historical_application_reference_unit" }
     },
     "fastMultipliers": {
+      "gpt-6.2-astra": 2.0,
+      "gpt-6.2-sol": 2.0,
       "gpt-6.1-terra": 2.5,
       "gpt-6-astra": 2.5,
       "gpt-6.1-sol": 2.5,
@@ -68,11 +73,15 @@
       "gpt-5.4": 2.0
     },
     "ultrafastMultipliers": {
+      "gpt-6.2-astra": 6.0,
+      "gpt-6.2-sol": 6.0,
       "gpt-6-astra": 8.0,
       "gpt-6.1-sol": 8.0
     },
     "historicalFastMultipliers": ["gpt-5.4"],
     "modelVerification": {
+      "gpt-6.2-astra": { "verifiedAt": "2026-11-18", "source": "https://learn.chatgpt.com/docs/pricing", "modelSource": "https://developers.openai.com/api/docs/models/gpt-6.2-astra", "fastMultiplierBasis": "included_subscription_usage", "ultrafastMultiplierBasis": "included_subscription_usage", "longContextBasis": "user_confirmed_api_style_reference_not_official_subscription_multiplier", "ultrafastSupported": true },
+      "gpt-6.2-sol": { "verifiedAt": "2026-11-18", "source": "https://learn.chatgpt.com/docs/pricing", "modelSource": "https://developers.openai.com/api/docs/models/gpt-6.2-sol", "fastMultiplierBasis": "included_subscription_usage", "ultrafastMultiplierBasis": "included_subscription_usage", "longContextBasis": "user_confirmed_api_style_reference_not_official_subscription_multiplier", "ultrafastSupported": true },
       "gpt-6.1-terra": {
         "verifiedAt": "2026-10-27",
         "source": "https://learn.chatgpt.com/docs/pricing",
@@ -83,8 +92,9 @@
         "ultrafastSupported": false
       },
       "gpt-6.1-sol": {
-        "verifiedAt": "2026-10-13",
+        "verifiedAt": "2026-11-18",
         "source": "https://learn.chatgpt.com/docs/pricing",
+        "longContextBasis": "official_included_subscription_no_surcharge",
         "fastMultiplierBasis": "included_subscription_usage",
         "ultrafastMultiplierBasis": "included_subscription_usage"
       }
@@ -93,6 +103,66 @@
     "note": "Application-normalized dollar reference only; not official USD subscription rates and not a dollar-to-credit conversion."
   },
   "models": [
+    {
+      "id": "gpt-6.2-astra",
+      "displayName": "GPT-6.2 Astra",
+      "aliases": [],
+      "verifiedAt": "2026-11-18",
+      "input": 8.00,
+      "cachedInput": 0.40,
+      "cacheWrite": 10.00,
+      "cacheWriteMultiplier": 1.25,
+      "output": 40.00,
+      "contextWindow": 1050000,
+      "longContextThreshold": 272000,
+      "longContextInputMultiplier": 2.0,
+      "longContextOutputMultiplier": 1.5,
+      "serviceTiers": {
+        "priority": {
+          "input": 16.00,
+          "cachedInput": 0.80,
+          "cacheWrite": 20.00,
+          "cacheWriteMultiplier": 1.25,
+          "output": 80.00,
+          "longContextThreshold": 272000,
+          "longContextInputMultiplier": 2.0,
+          "longContextOutputMultiplier": 1.5,
+          "verifiedAt": "2026-11-18",
+          "source": "https://developers.openai.com/api/docs/models/gpt-6.2-astra"
+        }
+      },
+      "source": "https://developers.openai.com/api/docs/models/gpt-6.2-astra"
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "displayName": "GPT-6.2 Sol",
+      "aliases": [],
+      "verifiedAt": "2026-11-18",
+      "input": 2.00,
+      "cachedInput": 0.10,
+      "cacheWrite": 2.50,
+      "cacheWriteMultiplier": 1.25,
+      "output": 10.00,
+      "contextWindow": 1050000,
+      "longContextThreshold": 272000,
+      "longContextInputMultiplier": 2.0,
+      "longContextOutputMultiplier": 1.5,
+      "serviceTiers": {
+        "priority": {
+          "input": 4.00,
+          "cachedInput": 0.20,
+          "cacheWrite": 5.00,
+          "cacheWriteMultiplier": 1.25,
+          "output": 20.00,
+          "longContextThreshold": 272000,
+          "longContextInputMultiplier": 2.0,
+          "longContextOutputMultiplier": 1.5,
+          "verifiedAt": "2026-11-18",
+          "source": "https://developers.openai.com/api/docs/models/gpt-6.2-sol"
+        }
+      },
+      "source": "https://developers.openai.com/api/docs/models/gpt-6.2-sol"
+    },
     {
       "id": "gpt-6.1-terra",
       "displayName": "GPT-6.1 Terra",

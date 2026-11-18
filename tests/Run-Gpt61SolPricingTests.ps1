@@ -14,8 +14,8 @@ Assert ($null-ne$price) 'exact new model resolved'
 Near 2 $price.input 'standard input';Near 0.10 $price.cachedInput 'standard cache';Near 2.5 $price.cacheWrite 'standard cache write';Near 10 $price.output 'standard output'
 Near 0.05 ($price.cachedInput/$price.input) 'cached rate is exactly five percent'
 Assert ($price.verifiedAt-eq'2026-10-06') 'new model has its own verification date'
-Assert ($prices.verifiedAt-eq'2026-09-24'-and$prices.subscriptionPricing.verifiedAt-eq'2026-10-27') 'subscription reference update does not claim full API-table revalidation'
-Assert ($prices.subscriptionPricing.modelVerification.'gpt-6.1-sol'.verifiedAt-eq'2026-10-13') 'new subscription multiplier source dated independently'
+Assert ($prices.verifiedAt-eq'2026-09-24') 'subscription reference update does not claim full API-table revalidation'
+Assert ($prices.subscriptionPricing.modelVerification.'gpt-6.1-sol'.verifiedAt-eq'2026-11-18') 'subscription multiplier source dated independently'
 Near 2.5 $prices.subscriptionPricing.fastMultipliers.'gpt-6.1-sol' 'included subscription Fast factor'
 $usage=Usage 200000 100000 10000
 $standard=Get-TokenRaderCost -Usage $usage -Model 'gpt-6.1-sol' -PricingDocument $prices -Scope call -ServiceTier default -CacheCreationTokens 25000 -CacheWriteObservable $true
@@ -43,7 +43,7 @@ foreach($input in @(271999L,272000L,272001L)){
 # suffix does not assert that OpenAI publishes an API snapshot with this ID.
 $snapshot='gpt-6.1-sol-2026-10-06'
 Assert ((Resolve-TokenRaderPrice -Model $snapshot -PricingDocument $prices).id-eq'gpt-6.1-sol') 'dated log ID resolves to exact base model'
-foreach($unknown in @('gpt-6.2-sol','gpt-6.1-solver','gpt-6.1-sol-preview')){
+foreach($unknown in @('gpt-6.3-sol','gpt-6.1-solver','gpt-6.1-sol-preview')){
  Assert ($null-eq(Resolve-TokenRaderPrice -Model $unknown -PricingDocument $prices)) ('neighbor model not guessed: '+$unknown)
 }
 if([string]::IsNullOrWhiteSpace($IndexerDll)){$IndexerDll=Join-Path $project 'indexer\TokenRader.Indexer.dll'}
@@ -56,7 +56,7 @@ $utf8=[Text.UTF8Encoding]::new($false)
 try{
  [TokenRaderIndexer]::CreateSchema($db)
  $i=0
- foreach($model in @('gpt-6.1-sol',$snapshot,'gpt-6.2-sol','gpt-6.1-solver','gpt-6.1-sol-preview')){
+ foreach($model in @('gpt-6.1-sol',$snapshot,'gpt-6.3-sol','gpt-6.1-solver','gpt-6.1-sol-preview')){
   foreach($input in @(272000L,272001L)){
    $i++;$id='synthetic-'+$i;$path=Join-Path $temp ($id+'.jsonl')
    $records=@(@{timestamp='2026-10-06T00:00:00Z';type='session_meta';payload=@{id=$id}},@{timestamp='2026-10-06T00:00:00Z';type='turn_context';payload=@{model=$model;service_tier='priority'}},@{timestamp='2026-10-06T00:00:01Z';type='event_msg';payload=@{type='token_count';info=@{total_token_usage=@{input_tokens=$input;cached_input_tokens=20000;output_tokens=1000};last_token_usage=@{input_tokens=$input;cached_input_tokens=20000;output_tokens=1000;cache_creation_input_tokens=10000};model_context_window=1050000}}})
