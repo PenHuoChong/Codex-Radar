@@ -9,6 +9,11 @@ $ref=Get-TokenRaderPrices -PricingPath (Join-Path $root 'pricing.json') -Subscri
 function Assert-62([bool]$ok,[string]$why){if(-not $ok){throw ('GPT62 PRICING FAILED: '+$why)}}
 function Near-62([double]$expected,[double]$actual,[string]$why){Assert-62 ([Math]::Abs($expected-$actual) -lt 0.000000001) ($why+': expected='+$expected+' actual='+$actual)}
 function Usage-62([long]$inputTokens){[pscustomobject]@{Input=$inputTokens;Cached=20000L;Uncached=$inputTokens-20000;Output=1000L;Total=$inputTokens+1000;ReasoningOutput=0L}}
+$models=@(
+ @{id='gpt-6.2-astra';label='GPT-6.2 Astra';date='2026-11-18';input=8.0;cached=0.4;output=40.0;ultrafast=$true},
+ @{id='gpt-6.2-sol';label='GPT-6.2 Sol';date='2026-11-18';input=2.0;cached=0.1;output=10.0;ultrafast=$true},
+ @{id='gpt-6.3-astra';label='GPT-6.3 Astra';date='2026-12-12';input=8.0;cached=0.4;output=40.0;ultrafast=$false}
+)
 
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'TokenRader.ps1'),[ref]$tokens,[ref]$errors)
@@ -21,24 +26,33 @@ foreach($name in @('Get-ServiceTierLabel','Set-PricingTable')){
 $script:PricingDocument=$ref;$script:Prices=$ref;$script:PricingPath=Join-Path $root 'pricing.json'
 $script:PricingDataGrid=[pscustomobject]@{ItemsSource=$null};$script:PricingVerifiedText=[pscustomobject]@{Text=''}
 Set-PricingTable
-foreach($model in @(@{id='gpt-6.2-astra';label='GPT-6.2 Astra';input=8.0;cached=0.4;output=40.0},@{id='gpt-6.2-sol';label='GPT-6.2 Sol';input=2.0;cached=0.1;output=10.0})){
+foreach($model in $models){
  $apiPrice=Resolve-TokenRaderPrice -Model $model.id -PricingDocument $raw
  $price=Resolve-TokenRaderPrice -Model $model.id -PricingDocument $ref
  Assert-62 ($null -ne $price -and $null -ne $apiPrice) ($model.id+' known in both bases')
  foreach($p in @($apiPrice,$price)){Near-62 $model.input $p.input 'standard input';Near-62 $model.cached $p.cachedInput 'standard cached';Near-62 $model.output $p.output 'standard output'}
  Near-62 $model.input $price.cacheWrite 'subscription cache write is ordinary input subset'
  Near-62 2 $price.serviceTiers.priority.referenceModeMultiplier 'included Fast'
- Near-62 6 $price.serviceTiers.ultrafast.referenceModeMultiplier 'included Ultrafast'
- Assert-62 (@(Get-TokenRaderCurrentPricingModels -PricingDocument $ref -ReferenceDate ([datetime]'2026-11-18') | Where-Object {$_.id -eq $model.id}).Count -eq 1) 'current selector includes model once'
+ $tiers=@('default','priority')
+ if($model.ultrafast){
+  Near-62 6 $price.serviceTiers.ultrafast.referenceModeMultiplier 'included Ultrafast'
+  $tiers+='ultrafast'
+ }else{
+  foreach($document in @($raw,$ref)){
+   $unsupported=Get-TokenRaderCost -Usage (Usage-62 30000) -Model $model.id -PricingDocument $document -Scope call -ServiceTier ultrafast
+   Assert-62 (-not $unsupported.Known) ($model.id+' has no fabricated Ultrafast price')
+  }
+ }
+ Assert-62 (@(Get-TokenRaderCurrentPricingModels -PricingDocument $ref -ReferenceDate ([datetime]$model.date) | Where-Object {$_.id -eq $model.id}).Count -eq 1) 'current selector includes model once'
  $unrecognized=Get-TokenRaderCost -Usage (Usage-62 30000) -Model $model.id -PricingDocument $ref -Scope call -ServiceTier ultra
  Assert-62 (-not $unrecognized.Known) 'reasoning ultra is not speed mode'
  foreach($suffix in @('-preview','-extra')){Assert-62 ($null -eq (Resolve-TokenRaderPrice -Model ($model.id+$suffix) -PricingDocument $ref)) 'unknown neighboring ID not guessed'}
- Assert-62 ((Resolve-TokenRaderPrice -Model ($model.id+'-2026-11-18') -PricingDocument $ref).id -eq $model.id) 'dated synthetic ID resolves'
+ Assert-62 ((Resolve-TokenRaderPrice -Model ($model.id+'-'+$model.date) -PricingDocument $ref).id -eq $model.id) 'dated synthetic ID resolves'
  $rows=@($script:PricingDataGrid.ItemsSource | Where-Object { ([string]$_.Model).StartsWith($model.label+' ',[StringComparison]::Ordinal) })
- Assert-62 ($rows.Count -eq 6) ($model.id+' three modes and two context rows')
+ Assert-62 ($rows.Count -eq (2*$tiers.Count)) ($model.id+' two context rows per supported mode')
  foreach($inputTokens in @(271999L,272000L,272001L)){
   $usage=Usage-62 $inputTokens
-  foreach($tier in @('default','priority','ultrafast')){
+  foreach($tier in $tiers){
    $mode=switch($tier){'priority'{2.0};'ultrafast'{6.0};default{1.0}}
    $cost=Get-TokenRaderCost -Usage $usage -Model $model.id -PricingDocument $ref -Scope call -ServiceTier $tier -CacheCreationTokens 10000 -CacheWriteObservable $true
    Assert-62 $cost.Known ('reference cost known '+$model.id+'/'+$tier)
@@ -71,7 +85,8 @@ try {
  $memory=[System.Data.SQLite.SQLiteConnection]::new('Data Source=:memory:;Version=3;New=True;');$memory.Open()
  try {
   [TokenRaderIndexer]::CreateSchema($memory);$fixture=0
-  foreach($model in @('gpt-6.2-astra','gpt-6.2-astra-2026-11-18','gpt-6.2-astra-preview','gpt-6.2-sol','gpt-6.2-sol-2026-11-18','gpt-6.2-sol-preview')){
+  $modelVariants=@($models | ForEach-Object {$_.id;($_.id+'-'+$_.date);($_.id+'-preview')})
+  foreach($model in $modelVariants){
    foreach($inputTokens in @(272000L,272001L)){
     $fixture++;$fixturePath=Join-Path $temp ('fixture-'+$fixture+'.jsonl')
     $fixtureRecords=@(
@@ -97,7 +112,7 @@ try {
  } finally {$memory.Dispose()}
  $env:TOKEN_RADER_INDEX_DB=$db;Close-TokenRaderIndex
  $expected=0.0;$offsets=@{}
- foreach($model in @('gpt-6.2-astra','gpt-6.2-sol')){
+ foreach($model in @($models | ForEach-Object {$_.id})){
   $path=Join-Path $sessions ($model+'.jsonl');$records=@(
    @{timestamp='2026-11-17T12:00:00Z';type='session_meta';payload=@{id=$model}},
    @{timestamp='2026-11-17T12:00:00Z';type='turn_context';payload=@{model=$model;service_tier='priority'}})
@@ -121,12 +136,12 @@ try {
    Assert-62 ([long]$reader.GetValue(2) -eq $(if($inputTokens -gt 272000){1}else{0})) 'indexer strict per-call boundary'
    $indexed++
   }} finally {$reader.Dispose()}
-  Assert-62 ($indexed -eq 6) 'six calls indexed'
+  Assert-62 ($indexed -eq 9) 'nine calls indexed'
  } finally {$command.Dispose()}
  $baseline=[pscustomobject]@{StartedAt=[DateTimeOffset]::MinValue;SessionsRoot=$sessions;StartOffsets=@{};Files=@();RateLimits=$null;StartRateLimits=$null}
  $result=Get-TokenRaderIndexedIntervalResult -Baseline $baseline -PricingDocument $ref -EndOffsets $offsets -EndedAt ([DateTimeOffset]::Parse('2026-11-18T00:00:00Z')) -ScanRateLimits:$false
- Assert-62 ($result.PricingComplete -and $result.CountedEvents -eq 6) 'all six synthetic calls priced'
- Assert-62 ($result.StandardContextEvents -eq 4 -and $result.LongContextEvents -eq 2) 'aggregate preserves individual strict boundary classifications'
+ Assert-62 ($result.PricingComplete -and $result.CountedEvents -eq 9) 'all nine synthetic calls priced'
+ Assert-62 ($result.StandardContextEvents -eq 6 -and $result.LongContextEvents -eq 3) 'aggregate preserves individual strict boundary classifications'
  Near-62 $expected $result.TotalCost 'aggregate equals sum of original calls'
  Write-Output 'GPT62_PRICING_TESTS_PASSED'
 } finally {

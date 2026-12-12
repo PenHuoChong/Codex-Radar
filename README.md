@@ -32,7 +32,7 @@ Token Rader 在本机解析这些日志，不要求 API Key，也不会上传提
 - 支持“开始计算—结束计算”，统计指定时间段内全部项目中可从本地会话日志读取的增量（不含右侧临时对话）；开始和结束时分别冻结日志偏移与额度快照，结束后新增日志不改变结果。
 - 同一会话切换模型时按每次调用对应的模型分别计价。
 - 识别任务树中的父任务、子任务和重复累计记录；子代理在自身首个 `turn_context` 前按同会话、直接父任务、任务根的证据顺序继承模型，之后切换为子代理实际模型；仅在祖先—后代链路内去重，保留独立兄弟子代理调用。
-- 长上下文按模型独立配置：GPT‑6.1 Sol 与 GPT‑5.6 Sol 不加附加倍率；GPT‑6.2 Astra、GPT‑6.2 Sol、GPT‑6.1 Terra 等明确启用的模型采用用户确认的 API 式估算假设，单次输入严格大于272K时输入/缓存读取2倍、输出1.5倍。这不是官方订阅规则。
+- 长上下文按模型独立配置：GPT‑6.1 Sol 与 GPT‑5.6 Sol 不加附加倍率；GPT‑6.3 Astra、GPT‑6.2 Astra、GPT‑6.2 Sol、GPT‑6.1 Terra 等明确启用的模型采用用户确认的 API 式估算假设，单次输入严格大于272K时输入/缓存读取2倍、输出1.5倍。这不是官方订阅规则。
 - 显示 5 小时和周额度百分比、重置时间及套餐折算美元参考额度；美元反推只使用两个同身份额度快照之间的本机套餐折算参考成本，并除以这两个快照的实际百分比增量。
 - 每 5 分钟自动刷新，并保留“立即刷新”和“查看结果”。
 - 独立显示最近 7 个连续滚动 24 小时窗口的总 token 与 套餐折算美元参考，并按模型列出缓存输入、未缓存输入、输出、总 token 和美元明细；默认窗口为当前时刻向前 24 小时，不按自然日切分。汇总结果存入项目内 SQLite，不将七天数据常驻内存。
@@ -318,7 +318,7 @@ ALL_TESTS_PASSED
 - token、模型、账号计划和额度窗口解析；
 - Unix 秒、Unix 毫秒、ISO 时间和 `resets_in_seconds` 重置时间解析；
 - 缓存与未缓存输入计算；
-- GPT‑6.2 Astra/Sol 普通、Fast、Ultrafast 的订阅参考价与界面显示一致性，以及 Terra、Luna 等模型的价格回归；GPT‑6.2 专项脚本为 `tests/Run-Gpt62PricingTests.ps1`；
+- GPT‑6.2 Astra/Sol 普通、Fast、Ultrafast 的订阅参考价与界面显示一致性，以及 Terra、Luna 等模型的价格回归；GPT‑6.2 与 GPT‑6.3 Astra 专项脚本为 `tests/Run-Gpt62PricingTests.ps1`；
 - API 兼容接口与独立订阅参考的272K严格边界、GPT‑6.1 Sol 与 GPT‑5.6 Sol 的平价例外、其他明确模型的用户长上下文假设，以及聚合桶不按合计输入重新分档；
 - 同一会话多模型逐调用计价；
 - 开始/结束时间段增量、起止偏移与额度快照同边界冻结；
@@ -553,7 +553,13 @@ Codex、ChatGPT Work、Excel 和 Workspace Agents 可能共享 agentic usage，�
 
 **长上下文规则按模型区分，不能把应用估算假设当成官方订阅倍率。** [官方 Codex 定价页](https://learn.chatgpt.com/docs/pricing)已明确：GPT‑6.1 Sol 从 Codex 或 ChatGPT Work 的订阅内含额度扣除用量时，不收长上下文附加费。应用保留 GPT‑6.1 Sol 与 GPT‑5.6 Sol 两项不加倍率的配置；历史依据另见 Tibo Sottiaux 的 [GPT‑6.1 Sol 原帖](https://x.com/thsottiaux/status/2109430894604026039)及 [GPT‑5.6 Sol 原帖](https://x.com/thsottiaux/status/2076543065045795309)。2026-10-13 核验时 X 原站返回 403，原帖措辞与固定链接通过公开镜像/索引交叉核对，并非直接读取原站。不加附加倍率不等于 Token 免费或任意长度用量相同。
 
-GPT‑6.2 Astra/Sol、GPT‑6 Astra、GPT‑6.1 Terra、GPT‑6 Sol、GPT‑6 Luna、GPT‑5.6 Terra/Luna/Cyber 及 GPT‑5.5 使用用户确认的 **API 式长上下文估算假设**：单次输入严格大于272,000 时，整次调用的输入/缓存读取参考价2倍、输出参考价1.5倍；272,000 及以下不加倍率。这是独立配置的应用美元参考，不代表官方为这些模型规定了同样的订阅门槛或倍率。其余历史兼容条目保持平价，缺失规则不猜价；原始 API 价格不自动继承进订阅投影。
+GPT‑6.3 Astra、GPT‑6.2 Astra/Sol、GPT‑6 Astra、GPT‑6.1 Terra、GPT‑6 Sol、GPT‑6 Luna、GPT‑5.6 Terra/Luna/Cyber 及 GPT‑5.5 使用用户确认的 **API 式长上下文估算假设**：单次输入严格大于272,000 时，整次调用的输入/缓存读取参考价2倍、输出参考价1.5倍；272,000 及以下不加倍率。这是独立配置的应用美元参考，不代表官方为这些模型规定了同样的订阅门槛或倍率。其余历史兼容条目保持平价，缺失规则不猜价；原始 API 价格不自动继承进订阅投影。
+
+### 2026-12-12：GPT‑6.3 Astra 参考价
+
+每百万 Token 的普通模式参考价为未缓存输入 $8、缓存读取 $0.40、输出 $40；缓存写入归未缓存输入，不另加价。[订阅内含额度](https://learn.chatgpt.com/docs/pricing)的 Fast 为普通的 2 倍。[GPT‑6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) 不支持 Ultrafast，不能套用 GPT‑6.2 Astra 的 6 倍规则。
+
+单次输入超过 272,000 时，按上文的应用估算规则，普通模式整次调用的三项参考价分别为 $16、$0.80、$60，Fast 再乘 2。[Codex 默认上下文](https://learn.chatgpt.com/docs/models)为 272,000；选择更大的上下文窗口本身不会触发倍率。
 
 ### 2026-11-18：GPT‑6.2 Astra / Sol 参考价
 
@@ -603,7 +609,7 @@ Terra 的订阅参考长上下文倍率沿用用户确认的 API 式估算假设
 额度总额参考 = 同一冻结校准区间参考成本 ÷ (实际百分比增量 / 100)
 ```
 
-所有费率按每百万 Token 计。普通模式倍率为1；GPT‑6.2 Astra/Sol 的 Fast 为2倍、Ultrafast 为6倍。其他显式收录的 Fast 为2.5倍（历史 GPT‑5.4 为2倍），GPT‑6 Astra 与 GPT‑6.1 Sol 的 Ultrafast 仍为8倍。只使用独立配置明确收录的倍率，不能按名称家族猜测。已购 credits、Enterprise 按量付费和 API 使用各自的规则，不用于订阅内含额度参考。Token 数、服务端百分比和套餐倍率均不额外乘进结果。
+所有费率按每百万 Token 计。普通模式倍率为1；GPT‑6.3 Astra 仅支持普通与 Fast 2倍，GPT‑6.2 Astra/Sol 的 Fast 为2倍、Ultrafast 为6倍。其他显式收录的 Fast 为2.5倍（历史 GPT‑5.4 为2倍），GPT‑6 Astra 与 GPT‑6.1 Sol 的 Ultrafast 仍为8倍。只使用独立配置明确收录的倍率，不能按名称家族猜测。已购 credits、Enterprise 按量付费和 API 使用各自的规则，不用于订阅内含额度参考。Token 数、服务端百分比和套餐倍率均不额外乘进结果。
 
 **GPT‑6.1 Sol 与 GPT‑5.6 Sol 均不加272K附加倍率**，上下文输入/输出倍率均为1。GPT‑6.2 Astra/Sol 等明确启用用户假设的模型只有单次输入 `>272000` 时分别使用2和1.5，否则也均为1；其余历史兼容条目保持1。上下文长度仍可影响 Token 数和服务端用量。聚合时保留逐调用分类，不按合计输入重测门槛；已保存的旧 API 长上下文标记不能给平价条目重新加价。
 
@@ -649,7 +655,7 @@ Codex-Limit-USD-Radar/
 │  ├─ Run-FastStartCoreTests.ps1     # 快速启动、历史补齐及覆盖间隙合成回归
 │  ├─ Run-AggregatePerformanceTests.ps1 # 编译态聚合语义与大批量性能测试
 │  ├─ Run-ServiceTierTests.ps1       # Fast/普通模式计价与模式边界回归
-│  ├─ Run-Gpt62PricingTests.ps1      # GPT‑6.2 速度、长上下文边界与显示值合成回归
+│  ├─ Run-Gpt62PricingTests.ps1      # GPT‑6.2 与 GPT‑6.3 Astra 速度、长上下文边界与显示值合成回归
 │  ├─ Run-UsageCompatibilityTests.ps1 # 缺字段、缓存别名与跨项目合成对照
 │  ├─ fixtures/                    # 离线 TokenTracker 测试辅助代码及 MIT 许可证
 │  ├─ Run-UiCallbackTests.ps1        # 后台回调、超时与取消测试
