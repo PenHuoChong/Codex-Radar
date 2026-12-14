@@ -168,15 +168,17 @@ try {
         # Substitute an in-memory responder before simulating consent. Never import the actual runner.
         & $module {
             $stub = @'
+            if ($Quota.CliPath -ne 'Z:\Synthetic CLI\agy.exe') { throw 'Path not handed to worker' }
             if ($Action -eq 'Refresh') { throw 'CLI：模拟不可用' }
             $fraction = switch ($Action) { Start {0.82} View {0.80} End {0.79} default {0.12} }
             $raw = '{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"buckets":[{"id":"gemini-weekly","window":"weekly","reset_time":"2099-01-01T00:00:00Z","remaining_fraction":' + $fraction.ToString([CultureInfo]::InvariantCulture) + ' }]}]}}}'
 '@
-            $source = $script:ReadUsage.ToString().Replace('$raw = Get-AntigravityCliUsage',$stub)
+            $source = $script:ReadUsage.ToString().Replace('$raw = Get-AntigravityCliUsage -CliPath $Quota.CliPath',$stub)
             $source = $source.Replace("Import-Module (Join-Path `$Root 'Antigravity.Cli.psm1')",'')
             if ($source -match 'Get-AntigravityCliUsage|Antigravity\.Cli\.psm1') { throw 'Mock not installed' }
             $script:ReadUsage = [scriptblock]::Create($source)
             $script:Dashboard.UI.UseCli = [Windows.Controls.CheckBox]::new()
+            $script:Dashboard.CliPath = 'Z:\Synthetic CLI\agy.exe'
             $script:Dashboard.UI.UseCli.IsChecked = $true
         }
         Click-And-Wait Start

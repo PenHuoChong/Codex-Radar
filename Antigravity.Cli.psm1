@@ -9,13 +9,32 @@ function Get-AntigravityPathAttributes {
     [IO.File]::GetAttributes($Path)
 }
 
-function Resolve-AntigravityCliPath {
-    $localAppData = Get-AntigravityLocalApplicationData
-    if ($localAppData -notmatch '^[A-Za-z]:\\') {
-        throw 'CLI：找不到受支持的本机安装位置。'
-    }
+function Test-AntigravityLocalDrive {
+    param([string]$Path)
+    [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Path)).DriveType -eq [IO.DriveType]::Fixed
+}
 
-    $path = [IO.Path]::GetFullPath([IO.Path]::Combine($localAppData, 'agy\bin\agy.exe'))
+function Test-AntigravityPublisher {
+    param([string]$Path)
+    $sig = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $Path -ErrorAction Stop
+    return ($sig.Status -eq 'Valid' -and $sig.SignatureType -eq 'Authenticode' -and
+        $sig.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false) -ceq 'Google LLC')
+}
+
+function Resolve-AntigravityCliPath {
+    param([string]$CliPath = '')
+    if ($CliPath) {
+        # Never search PATH or fall back to a different binary after an explicit choice.
+        if ($CliPath -notmatch '^[a-z]:\\[^:]*$' -or [IO.Path]::GetFileName($CliPath) -ne 'agy.exe' -or
+            !(Test-AntigravityLocalDrive $CliPath)) { throw 'CLI：安装位置不是受支持的普通本机路径。' }
+        $path = [IO.Path]::GetFullPath($CliPath)
+    } else {
+        $localAppData = Get-AntigravityLocalApplicationData
+        if ($localAppData -notmatch '^[A-Za-z]:\\') {
+            throw 'CLI：找不到受支持的本机安装位置。'
+        }
+        $path = [IO.Path]::GetFullPath([IO.Path]::Combine($localAppData, 'agy\bin\agy.exe'))
+    }
     $entry = $path
     $expectDirectory = $false
     while ($entry) {
@@ -27,6 +46,7 @@ function Resolve-AntigravityCliPath {
         $entry = [IO.Path]::GetDirectoryName($entry)
         $expectDirectory = $true
     }
+    if ($CliPath -and !(Test-AntigravityPublisher $path)) { throw 'CLI：无法验证 Google 签名。' }
     $path
 }
 
@@ -142,8 +162,9 @@ function Invoke-AntigravityCliCommand {
 }
 
 function Get-AntigravityCliUsage {
+    param([string]$CliPath = '')
     try {
-        $path = Resolve-AntigravityCliPath
+        $path = Resolve-AntigravityCliPath -CliPath $CliPath
     } catch {
         throw 'CLI：找不到受支持的安装，或安装路径不安全。'
     }
@@ -162,7 +183,7 @@ function Get-AntigravityCliUsage {
 
     try {
         # Verify the fixed path again before launching the second and final command.
-        if ((Resolve-AntigravityCliPath) -cne $path) { throw 'CLI：安装路径已变化。' }
+        if ((Resolve-AntigravityCliPath -CliPath $CliPath) -cne $path) { throw 'CLI：安装路径已变化。' }
         Invoke-AntigravityCliCommand $path Usage
     } catch {
         if ($_.Exception.Message -in @('CLI：命令超时。', 'CLI：命令输出超过安全上限。')) {

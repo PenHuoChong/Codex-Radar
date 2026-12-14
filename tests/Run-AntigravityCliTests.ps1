@@ -20,7 +20,18 @@ try {
     & $module {
         $script:FakeLocalAppData = 'Z:\Synthetic'
         $script:FakeReparsePoint = $null
+        $script:FakeCustomPath = 'Z:\Synthetic Tools\Antigravity CLI\agy.exe'
+        $script:FakeFixedDrive = $true
+        $script:FakeGooglePublisher = $true
         function script:Get-AntigravityLocalApplicationData { $script:FakeLocalAppData }
+        function script:Test-AntigravityLocalDrive {
+            param([string]$Path)
+            $script:FakeFixedDrive
+        }
+        function script:Test-AntigravityPublisher {
+            param([string]$Path)
+            $script:FakeGooglePublisher
+        }
         function script:Get-AntigravityPathAttributes {
             param([string]$Path)
             if ($Path -eq $script:FakeReparsePoint) { return [IO.FileAttributes]::ReparsePoint }
@@ -38,11 +49,15 @@ try {
     Assert-Throws { & $module { Resolve-AntigravityCliPath } } 'CLI：找不到受支持的本机安装位置。'
     & $module { $script:FakeLocalAppData = 'Z:\Synthetic'; $script:FakeReparsePoint = $null }
 
+    $customPath = & $module { $script:FakeCustomPath }
+    Assert-True ((& $module { param($p) Resolve-AntigravityCliPath -CliPath $p } $customPath) -ceq $customPath) 'Expected the selected signed CLI path.'
     foreach ($operation in @('Version', 'Usage')) {
         $start = & $module { param($path, $operation) New-AntigravityCliStartInfo $path $operation } $path $operation
         $expected = if ($operation -eq 'Version') { '--version' } else { 'usage --json' }
         Assert-True ($start.FileName -ceq $path -and $start.WorkingDirectory -ceq 'Z:\Synthetic\agy\bin' -and $start.Arguments -ceq $expected) 'Unexpected command.'
         Assert-True (-not $start.UseShellExecute -and $start.CreateNoWindow -and $start.RedirectStandardInput -and $start.RedirectStandardOutput -and $start.RedirectStandardError) 'Unsafe process settings.'
+        $start = & $module { param($path, $operation) New-AntigravityCliStartInfo $path $operation } $customPath $operation
+        Assert-True ($start.FileName -ceq $customPath -and $start.WorkingDirectory -ceq 'Z:\Synthetic Tools\Antigravity CLI' -and $start.Arguments -ceq $expected) 'A path with spaces must stay separate from the fixed command arguments.'
     }
 
     $readOutput = {
@@ -65,14 +80,15 @@ try {
     # Replace the only process-launch function before testing the public entry point.
     & $module {
         $script:Calls = [Collections.Generic.List[string]]::new()
+        $script:ExpectedPath = 'Z:\Synthetic\agy\bin\agy.exe'
         $script:VersionOutput = ''
         $script:UsageOutput = "{`"synthetic`":true}`n"
         $script:FailOperation = ''
         $script:PathChangeAfterVersion = $false
         function script:Invoke-AntigravityCliCommand {
             param([string]$Path, [string]$Operation)
-            if ($Path -cne 'Z:\Synthetic\agy\bin\agy.exe') { throw 'Unexpected executable.' }
             $script:Calls.Add($Operation)
+            if ($Path -cne $script:ExpectedPath) { throw 'Unexpected executable.' }
             if ($Operation -eq $script:FailOperation) { throw 'synthetic private diagnostic' }
             if ($Operation -eq 'Version') {
                 if ($script:PathChangeAfterVersion) { $script:FakeReparsePoint = $Path }
@@ -104,6 +120,31 @@ try {
     & $module { $script:Calls.Clear(); $script:FailOperation = 'Usage' }
     Assert-Throws { Get-AntigravityCliUsage } 'CLI：无法查询配额。'
     Assert-True ((& $module { $script:Calls -join ',' }) -ceq 'Version,Usage') 'Usage command failure must not retry or fall back.'
+
+    & $module { $script:Calls.Clear(); $script:FailOperation = ''; $script:ExpectedPath = $script:FakeCustomPath }
+    $actual = @(Get-AntigravityCliUsage -CliPath $customPath)
+    Assert-True ($actual.Count -eq 1 -and $actual[0] -ceq "{`"synthetic`":true}`n") 'The selected CLI must return only unmodified stdout.'
+    Assert-True ((& $module { $script:Calls -join ',' }) -ceq 'Version,Usage') 'The selected CLI must handle both commands.'
+    $unsafeInstall = 'CLI：找不到受支持的安装，或安装路径不安全。'
+    foreach ($candidate in @('Z:\Synthetic Tools\Antigravity CLI\not-agy.exe', '\\server\share\agy.exe', '.\agy.exe')) {
+        & $module { $script:Calls.Clear() }
+        Assert-Throws { Get-AntigravityCliUsage -CliPath $candidate } $unsafeInstall
+        Assert-True ((& $module { $script:Calls.Count }) -eq 0) 'An invalid selected path must not trigger either command or fall back to the default install.'
+    }
+    foreach ($entry in @($customPath, 'Z:\Synthetic Tools\Antigravity CLI', 'Z:\Synthetic Tools', 'Z:\')) {
+        & $module { param($entry) $script:Calls.Clear(); $script:FakeReparsePoint = $entry } $entry
+        Assert-Throws { Get-AntigravityCliUsage -CliPath $customPath } $unsafeInstall
+        Assert-True ((& $module { $script:Calls.Count }) -eq 0) 'A selected path with a reparse point must not trigger either command.'
+    }
+    & $module { $script:Calls.Clear(); $script:FakeReparsePoint = $null; $script:FakeGooglePublisher = $false }
+    Assert-Throws { Get-AntigravityCliUsage -CliPath $customPath } $unsafeInstall
+    Assert-True ((& $module { $script:Calls.Count }) -eq 0) 'A wrong publisher must not trigger either command.'
+    & $module { $script:Calls.Clear(); $script:FakeGooglePublisher = $true; $script:FakeFixedDrive = $false }
+    Assert-Throws { Get-AntigravityCliUsage -CliPath $customPath } $unsafeInstall
+    Assert-True ((& $module { $script:Calls.Count }) -eq 0) 'A non-fixed drive must not trigger either command.'
+    & $module { $script:Calls.Clear(); $script:FakeFixedDrive = $true; $script:PathChangeAfterVersion = $true }
+    Assert-Throws { Get-AntigravityCliUsage -CliPath $customPath } 'CLI：无法查询配额。'
+    Assert-True ((& $module { $script:Calls -join ',' }) -ceq 'Version') 'A selected path that changes after Version must not trigger Usage.'
 
     'Antigravity CLI synthetic tests passed.'
 } finally {

@@ -346,7 +346,7 @@ $script:ReadUsage = {
         try {
             Import-Module (Join-Path $Root 'Antigravity.Quota.psm1')
             Import-Module (Join-Path $Root 'Antigravity.Cli.psm1')
-            $raw = Get-AntigravityCliUsage
+            $raw = Get-AntigravityCliUsage -CliPath $Quota.CliPath
             $at = [DateTimeOffset]::Now
             $stable = $false
             if ($boundary) {
@@ -396,7 +396,7 @@ function Start-AntigravityRead {
         # Only explicit user actions can query quota. Never attach a fresh snapshot to a frozen end.
         $live = $Action -eq 'Start' -or !$query.EndBoundary
         $quota = @{ Enabled = $ui.UseCli.IsChecked -and $live -and $Action -in 'Start','View','End','Refresh'
-                    Snapshot = $null; Failure = '' }
+                    Snapshot = $null; Failure = ''; CliPath = $state.CliPath }
         [void]$worker.AddScript($script:ReadUsage.ToString()).AddArgument($state.Root).AddArgument($Action).AddArgument($query).AddArgument($state.SourceRoot).AddArgument($quota)
         $state.Job = @{ Worker = $worker; Action = $Action; Query = $query; Quota = $quota; Handle = $worker.BeginInvoke() }
         $state.Poll.Start()
@@ -483,6 +483,19 @@ function Complete-AntigravityRead {
     }
 }
 
+function Select-AntigravityCliPath {
+    param($Owner)
+    $default = [IO.Path]::Combine([Environment]::GetFolderPath('LocalApplicationData'),'agy\bin\agy.exe')
+    if ([IO.File]::Exists($default)) { return '' }
+    $picker = [Microsoft.Win32.OpenFileDialog]::new()
+    $picker.Title = '默认位置未找到 CLI，请选择 Google 签名的 agy.exe'
+    $picker.Filter = 'Antigravity CLI (agy.exe)|agy.exe'
+    $picker.CheckFileExists = $true
+    $picker.DereferenceLinks = $false
+    if ($picker.ShowDialog($Owner) -eq $true) { return $picker.FileName }
+    return $null
+}
+
 function Show-AntigravityDashboard {
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Owner, [Parameter(Mandatory)][string]$Root,
@@ -519,7 +532,7 @@ function Show-AntigravityDashboard {
     $ui.UseCli.Add_Checked({
         $s = $script:Dashboard
         $notice = @'
-请确认已安装官方 Antigravity CLI 1.5.28+，并用与 App 相同的订阅账号登录。测量中请勿切换账号。
+请确认已安装官方 Antigravity CLI 1.5.28+，并用与 App 相同的订阅账号登录。默认位置未找到时，请选择本机 Google 签名的 agy.exe。测量中请勿切换账号。
 
 手动开始、查看本次、结束或立即刷新时，仪表盘会检查版本并调用 agy usage --json。CLI 使用自己的登录访问 Google 查询额度，可能生成自身日志。查询不发送模型提示，不读取你的对话或认证文件。自动刷新、已冻结测量的复查均不查询。
 
@@ -527,11 +540,20 @@ function Show-AntigravityDashboard {
 '@
         if ([Windows.MessageBox]::Show($s.Window,$notice,'使用官方 CLI 查询订阅额度','YesNo','Question','No') -ne 'Yes') {
             $s.UI.UseCli.IsChecked = $false
-        } else { $s.UI.CliNote.Text = '开始新测量可按起止额度反推；立即刷新可查看当前额度。' }
+            return
+        }
+        try { $path = Select-AntigravityCliPath $s.Window } catch { $path = $null }
+        if ($null -eq $path) {
+            $s.UI.UseCli.IsChecked = $false
+            return
+        }
+        $s.CliPath = $path
+        $s.UI.CliNote.Text = '开始新测量可按起止额度反推；立即刷新可查看当前额度。'
     })
     $ui.UseCli.Add_Unchecked({
         $s = $script:Dashboard
         $s.StartQuota = $s.EndQuota = $null
+        $s.CliPath = ''
         $s.QuotaTime = $s.UI.CliValues.Text = ''
         $s.UI.CliPanel.Visibility = 'Collapsed'
         $s.UI.CliNote.Text = '默认仅本地统计。5 分钟自动刷新不查额度。'
@@ -560,7 +582,7 @@ function Show-AntigravityDashboard {
     $script:Dashboard = @{
         Window = $window; UI = $ui; Root = $Root; SourceRoot = $SourceRoot; Poll = $poll; Auto = $auto
         Job = $null; Baseline = $null; EndBoundary = $null; LastMeasurement = $null
-        StartQuota = $null; EndQuota = $null; QuotaTime = ''
+        StartQuota = $null; EndQuota = $null; QuotaTime = ''; CliPath = ''
     }
     $poll.Tag = $script:Dashboard
     try {
