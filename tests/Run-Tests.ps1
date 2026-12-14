@@ -1979,6 +1979,8 @@ try {
     & (Join-Path $PSScriptRoot 'Run-Gpt61TerraPricingTests.ps1')
     & (Join-Path $PSScriptRoot 'Run-Gpt62PricingTests.ps1')
     & (Join-Path $PSScriptRoot 'Run-AntigravityTests.ps1')
+    & (Join-Path $PSScriptRoot 'Run-AntigravityCliTests.ps1')
+    & (Join-Path $PSScriptRoot 'Run-AntigravityQuotaTests.ps1')
     & (Join-Path $PSScriptRoot 'Run-SubscriptionReferenceTests.ps1')
     & (Join-Path $PSScriptRoot 'Run-PricingStandardsTests.ps1')
     & (Join-Path $PSScriptRoot 'Run-PlanQuotaEvidenceTests.ps1')

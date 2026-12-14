@@ -20,6 +20,20 @@ public sealed class AgBoundary
     public int FileCount { get { return Files.Count; } }
     public int Failures { get; internal set; }
 
+    // A live quota read cannot be paired with local costs if a transcript
+    // moved while the CLI was taking the snapshot. Never compare just counts.
+    public bool SameFiles(AgBoundary other)
+    {
+        if (other == null || Failures != 0 || other.Failures != 0 || FileCount != other.FileCount) return false;
+        foreach (var pair in Files)
+        {
+            Source a = pair.Value, b;
+            if (!other.Files.TryGetValue(pair.Key, out b) || a.Path != b.Path ||
+                a.Created != b.Created || a.Modified != b.Modified || a.Length != b.Length) return false;
+        }
+        return true;
+    }
+
     internal static bool Safe(string path)
     {
         return (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0;

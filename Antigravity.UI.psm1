@@ -1,6 +1,7 @@
 ﻿# Windows PowerShell 5.1. Only the UI runspace owns this state.
 Set-StrictMode -Version Latest
 $script:Dashboard = $null
+Import-Module (Join-Path $PSScriptRoot 'Antigravity.Quota.psm1')
 
 function New-AntigravityWindow {
     param($Owner)
@@ -8,7 +9,7 @@ function New-AntigravityWindow {
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Token Rader — Antigravity 用量仪表盘" WindowStartupLocation="CenterOwner"
-        Width="1130" Height="725" MinWidth="960" MinHeight="610"
+        Width="1130" Height="805" MinWidth="960" MinHeight="695"
         Background="#0B1016" Foreground="#ECF4F2" FontFamily="Segoe UI, Microsoft YaHei UI"
         TextOptions.TextFormattingMode="Display" FontSize="13">
   <Window.Resources>
@@ -85,8 +86,12 @@ function New-AntigravityWindow {
     </Border>
     <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
       <Button DockPanel.Dock="Right" x:Name="Quota" Content="5 小时 / 周额度手动反推…" IsEnabled="False"/>
-      <TextBlock Text="查看本次测量结果后可手填起止剩余百分比。程序不联网查询额度。  — 表示数据不可用。" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+      <CheckBox DockPanel.Dock="Left" x:Name="UseCli" Content="手动操作时查询 CLI 额度" Margin="0,0,14,0" IsChecked="False"/>
+      <TextBlock x:Name="CliNote" Text="默认仅本地统计。5 分钟自动刷新不查额度。" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
     </DockPanel>
+    <ScrollViewer DockPanel.Dock="Bottom" x:Name="CliPanel" Visibility="Collapsed" MaxHeight="117" VerticalScrollBarVisibility="Auto">
+      <TextBlock x:Name="CliValues" TextWrapping="Wrap" Foreground="#C6D4D9" Margin="0,6,0,0" LineHeight="21"/>
+    </ScrollViewer>
     <TextBlock DockPanel.Dock="Bottom" x:Name="Status" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap"
                TextTrimming="CharacterEllipsis" MaxHeight="46" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="0,10,0,0"/>
     <DataGrid x:Name="Models" AutoGenerateColumns="False" CanUserSortColumns="False" IsReadOnly="True">
@@ -311,6 +316,7 @@ function Update-AntigravityControls {
     $running = $started -and $null -eq $state.EndBoundary
     $ui.Filters.IsEnabled = $idle
     $ui.Refresh.IsEnabled = $idle
+    $ui.UseCli.IsEnabled = $idle
     $ui.Start.IsEnabled = $idle -and -not $running
     $ui.View.IsEnabled = $idle -and $started
     $ui.End.IsEnabled = $idle -and $running
@@ -329,19 +335,41 @@ function Update-AntigravityControls {
 }
 
 $script:ReadUsage = {
-    param($Root, $Action, $Query, $SourceRoot)
+    param($Root, $Action, $Query, $SourceRoot, $Quota)
     $ErrorActionPreference = 'Stop'
     Import-Module (Join-Path $Root 'Antigravity.Core.psm1') -Force
-    if ($Action -in 'Start','End') { return Get-AntigravityBoundary -SourceRoot $SourceRoot }
+    $boundary = $null
+    if ($Action -in 'Start','End' -or ($Query.Range -eq 'measurement' -and !$Query.EndBoundary)) {
+        $boundary = Get-AntigravityBoundary -SourceRoot $SourceRoot
+    }
+    if ($Quota.Enabled) {
+        try {
+            Import-Module (Join-Path $Root 'Antigravity.Quota.psm1')
+            Import-Module (Join-Path $Root 'Antigravity.Cli.psm1')
+            $raw = Get-AntigravityCliUsage
+            $at = [DateTimeOffset]::Now
+            $stable = $false
+            if ($boundary) {
+                $after = Get-AntigravityBoundary -SourceRoot $SourceRoot
+                $stable = $boundary.SameFiles($after)
+                if ($Action -eq 'Start') { $boundary = $after }
+                $at = $boundary.At
+            }
+            $Quota.Snapshot = ConvertFrom-AntigravityQuota -Json $raw -At $at -Stable $stable
+        } catch {
+            $Quota.Failure = if ($_.Exception.Message.StartsWith('CLI：')) { $_.Exception.Message } else { '额度查询或解析失败' }
+        } finally { $raw = $null }
+    }
+    if ($Action -in 'Start','End') { return $boundary }
     if ($Query.Range -eq 'measurement' -and $null -eq $Query.EndBoundary) {
-        $Query.EndBoundary = Get-AntigravityBoundary -SourceRoot $SourceRoot
+        $Query.EndBoundary = $boundary
         if ($null -eq $Query.EndBoundary.At) { throw 'No preview boundary' }
     }
     Get-AntigravityUsage @Query -SourceRoot $SourceRoot
 }
 
 function Start-AntigravityRead {
-    param([string]$Action = 'Refresh')
+    param([string]$Action = 'Auto')
     $state = $script:Dashboard
     if ($null -eq $state -or $null -ne $state.Job) { return }
     $ui = $state.UI
@@ -365,15 +393,48 @@ function Start-AntigravityRead {
             }
         }
         $worker = [powershell]::Create()
-        [void]$worker.AddScript($script:ReadUsage.ToString()).AddArgument($state.Root).AddArgument($Action).AddArgument($query).AddArgument($state.SourceRoot)
-        $state.Job = @{ Worker = $worker; Action = $Action; Query = $query; Handle = $worker.BeginInvoke() }
+        # Only explicit user actions can query quota. Never attach a fresh snapshot to a frozen end.
+        $live = $Action -eq 'Start' -or !$query.EndBoundary
+        $quota = @{ Enabled = $ui.UseCli.IsChecked -and $live -and $Action -in 'Start','View','End','Refresh'
+                    Snapshot = $null; Failure = '' }
+        [void]$worker.AddScript($script:ReadUsage.ToString()).AddArgument($state.Root).AddArgument($Action).AddArgument($query).AddArgument($state.SourceRoot).AddArgument($quota)
+        $state.Job = @{ Worker = $worker; Action = $Action; Query = $query; Quota = $quota; Handle = $worker.BeginInvoke() }
         $state.Poll.Start()
         $ui.Status.Text = if ($Action -in 'Start','End') { '正在记录测量边界…' } else { '正在读取本地用量，完成后更新下方结果…' }
+        if ($quota.Enabled) { $ui.Status.Text += ' 正在查询 CLI 额度…' }
     } catch {
         if ($null -eq $state.Job -and $null -ne $worker) { $worker.Dispose() }
         $ui.Status.Text = '无法启动后台读取，请重试。'
     }
     Update-AntigravityControls
+}
+
+function Update-AntigravityQuotaPanel {
+    param($State, $Job)
+    $ui = $State.UI
+    if (!$ui.UseCli.IsChecked) { return }
+    $quota = $Job.Quota
+    if ($Job.Action -eq 'Start') {
+        $State.StartQuota = $quota.Snapshot
+        $State.EndQuota = $null
+        $ui.CliPanel.Visibility = 'Collapsed'
+        $ui.CliValues.Text = ''
+        $State.QuotaTime = ''
+    } elseif ($Job.Action -eq 'End') {
+        $State.EndQuota = $quota
+    } elseif ($Job.Query.EndBoundary -and $State.EndBoundary) {
+        $quota = $State.EndQuota
+    }
+    if (!$quota -or !$quota.Enabled) { return }
+    if (!$quota.Snapshot) {
+        $ui.CliNote.Text = $quota.Failure + $(if ($State.QuotaTime) { " · 上次快照 $($State.QuotaTime)" } else { ' · 可手动填写' })
+        return
+    }
+    $lines = Format-AntigravityQuota $quota.Snapshot $State.StartQuota $State.LastMeasurement
+    $State.QuotaTime = $quota.Snapshot.At.ToLocalTime().ToString('MM-dd HH:mm:ss')
+    $ui.CliNote.Text = "CLI 快照 $($State.QuotaTime) · 不随定时刷新更新"
+    $ui.CliValues.Text = $lines
+    $ui.CliPanel.Visibility = 'Visible'
 }
 
 function Complete-AntigravityRead {
@@ -400,11 +461,13 @@ function Complete-AntigravityRead {
                 $ui.Status.Text = '已记录起点。点击「查看本次」读取测量结果。'
             } else {
                 $state.EndBoundary = $result[0]
-                Start-AntigravityRead 'View'
             }
         } else {
             Set-AntigravityResult $result[0] $job.Query
         }
+        try { Update-AntigravityQuotaPanel $state $job }
+        catch { $ui.CliNote.Text = '额度显示失败 · 不影响本地统计' }
+        if ($job.Action -eq 'End') { Start-AntigravityRead 'View' }
     } catch {
         if ($state -eq $script:Dashboard) {
             $ui.Status.Text = if ($job.Action -in 'Start','End') { '测量边界记录失败，请核对测量状态后重试。' }
@@ -434,7 +497,7 @@ function Show-AntigravityDashboard {
     $ui = @{}
     foreach ($name in 'Refresh','Auto','Measurement','Start','View','End','Filters','Range','Current',
             'Platform','Model','Project','Session','Scope','Total','Calls','Tools','Cached','Uncached',
-            'Output','Ratio','Cost','Models','Status','Quota') {
+            'Output','Ratio','Cost','Models','Status','Quota','UseCli','CliNote','CliPanel','CliValues') {
         $ui[$name] = $window.FindName($name)
     }
     foreach ($daysAgo in 0..6) {
@@ -452,10 +515,30 @@ function Show-AntigravityDashboard {
     $poll.Add_Tick({ param($sender,$eventArgs) Complete-AntigravityRead $sender })
     $auto = [Windows.Threading.DispatcherTimer]::new()
     $auto.Interval = [TimeSpan]::FromMinutes(5)
-    $auto.Add_Tick({ Start-AntigravityRead })
+    $auto.Add_Tick({ Start-AntigravityRead 'Auto' })
+    $ui.UseCli.Add_Checked({
+        $s = $script:Dashboard
+        $notice = @'
+请确认已安装官方 Antigravity CLI 1.5.28+，并用与 App 相同的订阅账号登录。测量中请勿切换账号。
+
+手动开始、查看本次、结束或立即刷新时，仪表盘会检查版本并调用 agy usage --json。CLI 使用自己的登录访问 Google 查询额度，可能生成自身日志。查询不发送模型提示，不读取你的对话或认证文件。自动刷新、已冻结测量的复查均不查询。
+
+仅在本窗口内保留额度快照。关闭选项即清除。其他设备或共享额度消耗可能影响美元估算。是否启用？
+'@
+        if ([Windows.MessageBox]::Show($s.Window,$notice,'使用官方 CLI 查询订阅额度','YesNo','Question','No') -ne 'Yes') {
+            $s.UI.UseCli.IsChecked = $false
+        } else { $s.UI.CliNote.Text = '开始新测量可按起止额度反推；立即刷新可查看当前额度。' }
+    })
+    $ui.UseCli.Add_Unchecked({
+        $s = $script:Dashboard
+        $s.StartQuota = $s.EndQuota = $null
+        $s.QuotaTime = $s.UI.CliValues.Text = ''
+        $s.UI.CliPanel.Visibility = 'Collapsed'
+        $s.UI.CliNote.Text = '默认仅本地统计。5 分钟自动刷新不查额度。'
+    })
     $ui.Auto.Add_Checked({ $script:Dashboard.Auto.Start() })
     $ui.Auto.Add_Unchecked({ $script:Dashboard.Auto.Stop() })
-    $ui.Refresh.Add_Click({ Start-AntigravityRead })
+    $ui.Refresh.Add_Click({ Start-AntigravityRead 'Refresh' })
     $ui.Start.Add_Click({ Start-AntigravityRead 'Start' })
     $ui.View.Add_Click({ Start-AntigravityRead 'View' })
     $ui.End.Add_Click({ Start-AntigravityRead 'End' })
@@ -477,6 +560,7 @@ function Show-AntigravityDashboard {
     $script:Dashboard = @{
         Window = $window; UI = $ui; Root = $Root; SourceRoot = $SourceRoot; Poll = $poll; Auto = $auto
         Job = $null; Baseline = $null; EndBoundary = $null; LastMeasurement = $null
+        StartQuota = $null; EndQuota = $null; QuotaTime = ''
     }
     $poll.Tag = $script:Dashboard
     try {

@@ -21,7 +21,10 @@ Token Rader 是一个只在本机运行的 Windows 桌面程序。它读取 Code
 - [日志位置](https://antigravity.google/docs/hooks/)：`~/.gemini/{antigravity,antigravity-ide,antigravity-cli}/brain/<会话 UUID>/.system_generated/logs/`。同一会话只选 `transcript.jsonl`，缺失时才用 `transcript_full.jsonl`。只统计顶层已完成且带用量的模型响应和检查点，按平台、会话和 step_index 去重，不递归读取工具参数里的样例。独立会话单独计数，不能保证识别跨会话复制的步骤。无模型的检查点只计 Token。
 - 此处的 `input_tokens` 与 `cache_read_tokens` 分开记录，不能套用 Codex 的缓存扣减。合计为未缓存输入（含独立报告的缓存写入）、缓存读取及输出之和。工具次数来自用量记录的工具调用数组，不代表成功次数。正文、工具内容、图片及思考文本不作 Token 估算。缺少字段时提示不完整；损坏、未完成或超过 16 MiB 的单行不计入并提示跳过。
 - 美元是按 [Google](https://aistudio.google.com/docs/pricing)、[Google Cloud](https://cloud.google.com/model-garden/pricing) 和 [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) 公开文本模型标价折算的参考，见 `antigravity-pricing.json`，不代表 Google 套餐、AI credits 或真实发票。按调用匹配型号，不套用 GPT 规则。写入按普通未缓存输入折算，不另收存储费；不估算音视频差价或其他工具、服务费用。未收录或缺失模型不猜价，只显示可定价部分。
-- **5 小时 / 周额度**：在测量起止时自行记录 Antigravity 的各模型组剩余百分比，查看本次结果后点「5 小时 / 周额度手动反推…」。仅在确认同一账号、额度组、周期及测量边界后输入；例如剩余 82% → 80%，本组消耗 $6，则参考总额为 $6 ÷ 0.02 = $300。缺少有效差值、记录归属不明、存在日志缺口或该组计价不完整时不反推。其他设备和共享组中未记录的用量都会影响估计。[官方额度命令](https://antigravity.google/docs/cli/commands/usage/)会访问后台，本程序不调用它，也不自动采集额度或读取认证文件。
+- **5 小时 / 周额度（可选）**：用与 App 相同的订阅账号登录官方 Windows CLI，勾选「手动操作时查询 CLI 额度」并确认。点「立即刷新」看当前额度；想反推美元，请在开始计算前勾选，任务完成后点「查看本次」或「结束计算」。测量期间不要切换账号。仅使用默认位置 `%LOCALAPPDATA%\agy\bin\agy.exe` 的正式版 1.5.28+；不支持 API Key 登录。旧版本曾有[启动误恢复会话](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.24)和[缺少额度误报零](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.28)问题。
+- 默认关闭。启用后，仅手动开始、查看、结束和刷新时检查版本并运行一次 [`agy usage --json`](https://antigravity.google/docs/cli/commands/usage/)。[Google 维护者说明](https://github.com/google-antigravity/antigravity-cli/issues/2053)：只读额度查询会访问 Google 后台，不发起模型调用、不消耗模型额度。定时刷新只统计本地日志；不轮询、失败不重试、复查冻结结果不重查。仪表盘不读取登录凭据，不转发对话，不保存命令原文。CLI 自行处理认证，可能生成自身日志。取消勾选或关闭面板清除窗口内的快照。
+- 按 CLI 返回的额度池分列 Gemini、Claude/GPT 共享组及可选的 Argon 独立额度。已用百分比 = (1 − 剩余比例) × 100%；只有数量时不推算百分比。额度是账号快照，不随项目、历史或平台筛选。查询失败时显示上次快照时间，不影响本地用量。CLI 输出不证明账号身份；其他设备、同组其他模型、上报延迟和日志缺失都可能导致美元估计偏差。
+- **美元反推**：同组剩余 82% → 80%，本次该组可观察消耗 $6，则参考总额为 $6 ÷ 0.02 = $300。要求起止额度池与重置时间一致、剩余比例下降，且查询时本地日志边界稳定。缺少有效差值、记录归属不明、有日志缺口或该组计价不完整时不反推。也可在起止时自行记录百分比，查看本次结果后点「5 小时 / 周额度手动反推…」，只填同一账号、组别、周期和测量边界的数据。
 - 可选的项目路径只从对应 `conversations/<UUID>.db` 的工作区元数据只读提取，不访问工作区目标。仅查看数据库主文件，未合并的 WAL 或不支持的结构可导致项目暂时未知。没有读取标题或从首条消息猜标题。会话以 ID 显示。日志格式不是稳定接口；需要相应版本实际写出结构化 Token 数值。
 - 本模块不写 Antigravity 的文件，不创建历史数据库，最多缓存 50,000 条解析后的用量元数据，关闭面板时清空。开始和结束保存文件位置，不等待全库补齐。原日志被移走、替换、截断时结果可能不完整。所有专项测试均使用临时合成数据：`powershell.exe -NoProfile -STA -File .\tests\Run-AntigravityTests.ps1`。
 
@@ -652,6 +655,8 @@ Terra 的订阅参考长上下文倍率沿用用户确认的 API 式估算假设
 Codex-Limit-USD-Radar/
 ├─ Antigravity.Core.psm1       # 独立范围、冻结边界与定价
 ├─ Antigravity.UI.psm1         # 按需打开的 Antigravity 窗口
+├─ Antigravity.Cli.psm1        # 手动开启的官方额度命令
+├─ Antigravity.Quota.psm1      # 额度快照与分组反推
 ├─ antigravity-pricing.json    # Gemini / Claude 静态参考价
 ├─ .gitattributes                   # 行尾与编码约定
 ├─ .gitignore                       # 忽略规则
@@ -706,11 +711,11 @@ Codex-Limit-USD-Radar/
 
 ## 隐私与安全
 
-- 所有解析和计算都在本机完成；运行时没有网络请求代码。
+- 所有解析和计算都在本机完成。默认不查询网络；可选的 Antigravity 额度查询由官方 CLI 访问 Google。
 - 不读取 `~/.codex/auth.json`，不接触 API Key 或访问令牌。
 - 不保存、不显示、不上传提示词、回复正文或工具输出。
 - 会在项目的 `data/private/index/index.db` 创建**持久 SQLite 索引**，保存日志路径、项目工作目录、会话关系、时间、模型、token 数值、最近 7 天的紧凑滚动窗口汇总和工具/图片元数据，不保存提示词、回复正文、工具参数、URL、图片或工具输出。
-- 程序没有反向代理、HTTP 监听器、API 请求或远程上报路径；“查看官方价格”只调用系统浏览器打开公开链接。统计仅读取本机日志、项目内 SQLite 和按需启用的 Antigravity 本地工作区元数据。
+- 程序没有反向代理、HTTP 监听器、模型请求或远程上报路径；“查看官方价格”只调用系统浏览器打开公开链接。默认统计只读本机日志、项目内 SQLite 和按需启用的 Antigravity 本地工作区元数据。仅用户明确启用并手动操作时，由官方 Antigravity CLI 联网查询其订阅额度；不影响 Codex。
 - 索引随程序关闭保留，以便下次只同步新增/修改日志；`data/private/` 已由 `.gitignore` 排除，不会被正常 Git 提交。“清理30天前索引”删除旧内容记录但保留轻量文件游标，“完整重建”删除并重建整个可恢复索引，两者都不接触原始日志。
 - 不修改、删除或重写任何 Codex 日志。
 - 仓库通过 `.gitignore` 排除环境文件、凭据、IDE 配置、日志、临时输出和私有数据目录。

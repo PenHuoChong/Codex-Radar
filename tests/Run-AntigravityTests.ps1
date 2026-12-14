@@ -107,7 +107,8 @@ try {
             $script:Dashboard
         } $owner $root $homeDir
         function Click-And-Wait($name) {
-            $state.UI[$name].RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+            if ($name -eq 'Auto') { & $module { Start-AntigravityRead 'Auto' } }
+            else { $state.UI[$name].RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent)) }
             $timeout=[datetime]::UtcNow.AddSeconds(15)
             while ($state.Job -and [datetime]::UtcNow -lt $timeout) {
                 if ($state.Job.Handle.IsCompleted) { & $module { Complete-AntigravityRead $script:Dashboard.Poll } }
@@ -162,6 +163,36 @@ try {
         Emit $app (CallRow 11 $gem 3 8 2 ([datetimeoffset]::Now))
         Click-And-Wait View
         Check ($state.UI.Total.Text -eq '24') 'frozen result retry'
+        Check (!$state.UI.UseCli.IsChecked -and !$state.StartQuota) 'CLI is opt-in'
+
+        # Substitute an in-memory responder before simulating consent. Never import the actual runner.
+        & $module {
+            $stub = @'
+            if ($Action -eq 'Refresh') { throw 'CLI：模拟不可用' }
+            $fraction = switch ($Action) { Start {0.82} View {0.80} End {0.79} default {0.12} }
+            $raw = '{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"buckets":[{"id":"gemini-weekly","window":"weekly","reset_time":"2099-01-01T00:00:00Z","remaining_fraction":' + $fraction.ToString([CultureInfo]::InvariantCulture) + ' }]}]}}}'
+'@
+            $source = $script:ReadUsage.ToString().Replace('$raw = Get-AntigravityCliUsage',$stub)
+            $source = $source.Replace("Import-Module (Join-Path `$Root 'Antigravity.Cli.psm1')",'')
+            if ($source -match 'Get-AntigravityCliUsage|Antigravity\.Cli\.psm1') { throw 'Mock not installed' }
+            $script:ReadUsage = [scriptblock]::Create($source)
+            $script:Dashboard.UI.UseCli = [Windows.Controls.CheckBox]::new()
+            $script:Dashboard.UI.UseCli.IsChecked = $true
+        }
+        Click-And-Wait Start
+        Check ($state.UI.CliValues.Text -match '剩余 82%') 'first quota snapshot'
+        Emit $app (CallRow 12 $gem 3 8 2 ([datetimeoffset]::Now))
+        Click-And-Wait View
+        Check ($state.UI.CliValues.Text -match '18% → 20%.*区间 2%.*0[.,]0027') 'live quota reference'
+        $lines=$state.UI.CliValues.Text
+        Click-And-Wait Auto
+        Check ($state.UI.CliValues.Text -eq $lines) 'timer does not update quota'
+        Click-And-Wait Refresh
+        Check ($state.UI.CliNote.Text -match '模拟不可用.*上次快照' -and $state.UI.CliValues.Text -eq $lines -and $state.UI.Total.Text -eq '13') 'CLI failure isolated'
+        Click-And-Wait End
+        Check ($state.UI.CliValues.Text -match '18% → 21%.*区间 3%') 'single frozen end quota'
+        Click-And-Wait View
+        Check ($state.UI.CliValues.Text -match '18% → 21%.*区间 3%') 'review preserves frozen quota'
     } finally {
         $owner.Close()
     }
