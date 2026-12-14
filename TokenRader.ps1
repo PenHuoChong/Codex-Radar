@@ -4811,6 +4811,14 @@ $script:StartMeasureButton.Add_Click({ Start-IntervalMeasurement })
 $script:MeasurementPricingButton.Add_Click({ Show-MeasurementPricingDialog })
 $script:QuotaPlanButton.Add_Click({ Show-TokenRaderQuotaPlanDialog })
 $script:ExplorerButton.Add_Click({ Show-TokenRaderExplorer })
+$script:Window.FindName('AntigravityButton').Add_Click({
+    try {
+        Import-Module (Join-Path $PSScriptRoot 'Antigravity.UI.psm1') -ErrorAction Stop
+        Show-AntigravityDashboard -Owner $script:Window -Root $PSScriptRoot
+    } catch {
+        [void][Windows.MessageBox]::Show($script:Window,'无法打开 Antigravity 用量窗口，请检查程序文件是否齐全。','Antigravity')
+    }
+})
 $script:StopMeasureButton.Add_Click({ Stop-IntervalMeasurement })
 $script:ViewIntervalButton.Add_Click({
     if ($null -ne $script:State.IntervalBaseline) {

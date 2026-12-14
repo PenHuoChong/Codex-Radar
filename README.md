@@ -13,6 +13,18 @@ Token Rader 是一个只在本机运行的 Windows 桌面程序。它读取 Code
 
 预览图为旧版合成界面；当前程序已将所有金额标题与计算口径改为“套餐折算美元参考”。
 
+## Antigravity：Gemini 和 Claude
+
+从同一个 `Start-TokenRader.cmd` 启动，点击左侧 **Antigravity · Gemini / Claude…**。这个窗口独立于 Codex，可以同时测量。打开窗口不会自动读取 Antigravity；点击 **立即刷新** 载入最近 24 小时和筛选项，或点击 **开始计算**，看到「测量中」后再执行任务。支持查看本次、结束计算和可选的每 5 分钟刷新。
+
+- 历史范围：滚动 24 小时、滚动 7 天、最近七个本地日期和全部现存历史。可按 App、IDE、CLI、模型、工作区和会话 ID 筛选。切换筛选后点击刷新。测量始终覆盖所有 Antigravity 来源，不受历史筛选影响，不合并到 Codex。
+- [日志位置](https://antigravity.google/docs/hooks/)：`~/.gemini/{antigravity,antigravity-ide,antigravity-cli}/brain/<会话 UUID>/.system_generated/logs/`。同一会话只选 `transcript.jsonl`，缺失时才用 `transcript_full.jsonl`。只统计顶层已完成且带用量的模型响应和检查点，按平台、会话和 step_index 去重，不递归读取工具参数里的样例。独立会话单独计数，不能保证识别跨会话复制的步骤。无模型的检查点只计 Token。
+- 此处的 `input_tokens` 与 `cache_read_tokens` 分开记录，不能套用 Codex 的缓存扣减。合计为未缓存输入（含独立报告的缓存写入）、缓存读取及输出之和。工具次数来自用量记录的工具调用数组，不代表成功次数。正文、工具内容、图片及思考文本不作 Token 估算。缺少字段时提示不完整；损坏、未完成或超过 16 MiB 的单行不计入并提示跳过。
+- 美元是按 [Google](https://aistudio.google.com/docs/pricing)、[Google Cloud](https://cloud.google.com/model-garden/pricing) 和 [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) 公开文本模型标价折算的参考，见 `antigravity-pricing.json`，不代表 Google 套餐、AI credits 或真实发票。按调用匹配型号，不套用 GPT 规则。写入按普通未缓存输入折算，不另收存储费；不估算音视频差价或其他工具、服务费用。未收录或缺失模型不猜价，只显示可定价部分。
+- **5 小时 / 周额度**：在测量起止时自行记录 Antigravity 的各模型组剩余百分比，查看本次结果后点「5 小时 / 周额度手动反推…」。仅在确认同一账号、额度组、周期及测量边界后输入；例如剩余 82% → 80%，本组消耗 $6，则参考总额为 $6 ÷ 0.02 = $300。缺少有效差值、记录归属不明、存在日志缺口或该组计价不完整时不反推。其他设备和共享组中未记录的用量都会影响估计。[官方额度命令](https://antigravity.google/docs/cli/commands/usage/)会访问后台，本程序不调用它，也不自动采集额度或读取认证文件。
+- 可选的项目路径只从对应 `conversations/<UUID>.db` 的工作区元数据只读提取，不访问工作区目标。仅查看数据库主文件，未合并的 WAL 或不支持的结构可导致项目暂时未知。没有读取标题或从首条消息猜标题。会话以 ID 显示。日志格式不是稳定接口；需要相应版本实际写出结构化 Token 数值。
+- 本模块不写 Antigravity 的文件，不创建历史数据库，最多缓存 50,000 条解析后的用量元数据，关闭面板时清空。开始和结束保存文件位置，不等待全库补齐。原日志被移走、替换、截断时结果可能不完整。所有专项测试均使用临时合成数据：`powershell.exe -NoProfile -STA -File .\tests\Run-AntigravityTests.ps1`。
+
 ## 项目解决的问题
 
 Codex 日志包含输入、缓存输入、输出、模型和额度百分比等信息，但原始 JSONL 不方便直接查看，也不能直接回答以下问题：
@@ -374,7 +386,7 @@ ALL_TESTS_PASSED
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1
 ```
 
-预期生成 `indexer/TokenRader.Indexer.dll`。启动入口为脚本，不再构建 EXE。
+预期生成 `indexer/TokenRader.Indexer.dll` 和 `indexer/Antigravity.Usage.dll`。启动入口为脚本，不再构建 EXE。
 
 ### 6. 重新生成合成预览图（可选）
 
@@ -638,6 +650,9 @@ Terra 的订阅参考长上下文倍率沿用用户确认的 API 式估算假设
 
 ```text
 Codex-Limit-USD-Radar/
+├─ Antigravity.Core.psm1       # 独立范围、冻结边界与定价
+├─ Antigravity.UI.psm1         # 按需打开的 Antigravity 窗口
+├─ antigravity-pricing.json    # Gemini / Claude 静态参考价
 ├─ .gitattributes                   # 行尾与编码约定
 ├─ .gitignore                       # 忽略规则
 ├─ .github/workflows/test.yml       # Windows CI
@@ -695,7 +710,7 @@ Codex-Limit-USD-Radar/
 - 不读取 `~/.codex/auth.json`，不接触 API Key 或访问令牌。
 - 不保存、不显示、不上传提示词、回复正文或工具输出。
 - 会在项目的 `data/private/index/index.db` 创建**持久 SQLite 索引**，保存日志路径、项目工作目录、会话关系、时间、模型、token 数值、最近 7 天的紧凑滚动窗口汇总和工具/图片元数据，不保存提示词、回复正文、工具参数、URL、图片或工具输出。
-- 程序没有反向代理、HTTP 监听器、API 请求或远程上报路径；“查看官方价格”只调用系统浏览器打开公开链接，统计逻辑始终仅读取本机日志和项目内 SQLite。
+- 程序没有反向代理、HTTP 监听器、API 请求或远程上报路径；“查看官方价格”只调用系统浏览器打开公开链接。统计仅读取本机日志、项目内 SQLite 和按需启用的 Antigravity 本地工作区元数据。
 - 索引随程序关闭保留，以便下次只同步新增/修改日志；`data/private/` 已由 `.gitignore` 排除，不会被正常 Git 提交。“清理30天前索引”删除旧内容记录但保留轻量文件游标，“完整重建”删除并重建整个可恢复索引，两者都不接触原始日志。
 - 不修改、删除或重写任何 Codex 日志。
 - 仓库通过 `.gitignore` 排除环境文件、凭据、IDE 配置、日志、临时输出和私有数据目录。

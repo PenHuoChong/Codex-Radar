@@ -1,0 +1,137 @@
+{
+  "verifiedAt": "2026-12-15",
+  "models": [
+    {
+      "id": "gemini-4-carbon",
+      "aliases": ["gemini-4-carbon-low", "gemini-4-carbon-medium", "gemini-4-carbon-high"],
+      "input": 4.00,
+      "cachedInput": 0.20,
+      "output": 20.00,
+      "source": "https://aistudio.google.com/docs/pricing#gemini-4-carbon"
+    },
+    {
+      "id": "gemini-4-neon",
+      "aliases": ["gemini-4-neon-low", "gemini-4-neon-medium", "gemini-4-neon-high", "gemini-4-neon-xhigh"],
+      "input": 3.00,
+      "cachedInput": 0.15,
+      "output": 15.00,
+      "source": "https://aistudio.google.com/docs/pricing#gemini-4-neon"
+    },
+    {
+      "id": "gemini-4-hydrogen",
+      "aliases": ["gemini-4-hydrogen-low", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh"],
+      "input": 1.50,
+      "cachedInput": 0.075,
+      "output": 7.50,
+      "source": "https://aistudio.google.com/docs/pricing#gemini-4-hydrogen"
+    },
+    {
+      "id": "gemini-4-argon",
+      "aliases": ["gemini-4-argon-medium", "gemini-4-argon-high"],
+      "input": 4.00,
+      "cachedInput": 0.20,
+      "output": 20.00,
+      "source": "https://aistudio.google.com/docs/pricing#gemini-4-argon"
+    },
+    {
+      "id": "gemini-3.8-flash",
+      "aliases": ["gemini-3.8-flash-medium", "gemini-3.8-flash-high"],
+      "input": 0.75,
+      "cachedInput": 0.075,
+      "output": 3.75,
+      "regularRatesAfter": { "from": "2027-01-01", "input": 1.50, "cachedInput": 0.15, "output": 7.50 },
+      "source": "https://aistudio.google.com/docs/pricing#gemini-3.8-flash"
+    },
+    {
+      "id": "gemini-3.7-flash",
+      "aliases": ["gemini-3.7-flash-medium", "gemini-3.7-flash-high"],
+      "input": 0.75,
+      "cachedInput": 0.075,
+      "output": 3.75,
+      "regularRatesAfter": { "from": "2027-01-01", "input": 1.50, "cachedInput": 0.15, "output": 7.50 },
+      "source": "https://cloud.google.com/model-garden/pricing"
+    },
+    {
+      "id": "gemini-3.6-flash",
+      "aliases": ["gemini-3.6-flash-medium", "gemini-3.6-flash-high"],
+      "input": 0.75,
+      "cachedInput": 0.075,
+      "output": 3.75,
+      "regularRatesAfter": { "from": "2027-01-01", "input": 1.50, "cachedInput": 0.15, "output": 7.50 },
+      "source": "https://aistudio.google.com/docs/pricing#gemini-3.6-flash"
+    },
+    {
+      "id": "gemini-3.5-flash",
+      "aliases": [],
+      "input": 1.50,
+      "cachedInput": 0.15,
+      "output": 9.00,
+      "source": "https://cloud.google.com/model-garden/pricing"
+    },
+    {
+      "id": "gemini-3.1-pro-preview",
+      "aliases": ["gemini-3.1-pro", "gemini-3.1-pro-high", "gemini-3.1-pro-preview-customtools"],
+      "input": 2.00,
+      "cachedInput": 0.20,
+      "output": 12.00,
+      "longContextThreshold": 200000,
+      "longInput": 4.00,
+      "longCachedInput": 0.40,
+      "longOutput": 18.00,
+      "source": "https://aistudio.google.com/docs/pricing#gemini-3.1-pro-preview"
+    },
+    {
+      "id": "gemini-3-flash-preview",
+      "aliases": ["gemini-3-flash"],
+      "input": 0.50,
+      "cachedInput": 0.05,
+      "output": 3.00,
+      "source": "https://aistudio.google.com/docs/pricing#gemini-3-flash-preview"
+    },
+    {
+      "id": "claude-opus-5-5",
+      "aliases": ["claude-opus-5-5-low", "claude-opus-5-5-medium", "claude-opus-5-5-high", "claude-opus-5-5-max"],
+      "input": 4.00,
+      "cachedInput": 0.20,
+      "output": 20.00,
+      "cacheWrite": 5.00,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing#model-pricing"
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "aliases": ["claude-sonnet-5-5-low", "claude-sonnet-5-5-medium", "claude-sonnet-5-5-high", "claude-sonnet-5-5-max"],
+      "input": 2.00,
+      "cachedInput": 0.10,
+      "output": 10.00,
+      "cacheWrite": 2.50,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing#model-pricing"
+    },
+    {
+      "id": "claude-opus-4-6",
+      "aliases": ["claude-opus-4-6-thinking"],
+      "input": 5.00,
+      "cachedInput": 0.50,
+      "output": 25.00,
+      "cacheWrite": 6.25,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing#model-pricing"
+    },
+    {
+      "id": "claude-sonnet-4-6",
+      "aliases": ["claude-sonnet-4-6-thinking"],
+      "input": 3.00,
+      "cachedInput": 0.30,
+      "output": 15.00,
+      "cacheWrite": 3.75,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing#model-pricing"
+    },
+    {
+      "id": "claude-sonnet-4-5-20250929",
+      "aliases": ["claude-sonnet-4-5", "claude-sonnet-4-5-thinking"],
+      "input": 3.00,
+      "cachedInput": 0.30,
+      "output": 15.00,
+      "cacheWrite": 3.75,
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing#model-pricing"
+    }
+  ]
+}
